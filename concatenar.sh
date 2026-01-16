@@ -1,23 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# =========================
-# CONFIG (SÓ PLUGIN)
-# =========================
 SOURCE_DIR="/var/www/folhadigital.rd5.com.br/htdocs/wp-content/plugins/visual-code-editor"
+OUTPUT_FILE="/var/www/folhadigital.rd5.com.br/htdocs/total.html"
 
-# Opção A (recomendada): gera um arquivo único por execução (evita misturar execuções/tema)
-OUT_DIR="/var/www/folhadigital.rd5.com.br/htdocs"
-STAMP="$(date '+%Y%m%d-%H%M%S')"
-OUTPUT_FILE="${OUT_DIR}/visual-code-editor_${STAMP}.html"
+# Validações
+if [[ ! -d "$SOURCE_DIR" ]]; then
+  echo "ERRO: Pasta não existe: $SOURCE_DIR" >&2
+  exit 1
+fi
 
-# Opção B (se você realmente quiser sempre o mesmo arquivo):
-# OUTPUT_FILE="/var/www/folhadigital.rd5.com.br/htdocs/total-plugin.html"
-# > "$OUTPUT_FILE"  # mantém, mas cuidado para não sobrescrever sem querer
+# Limpa o arquivo de saída (nome fixo, sempre sobrescreve)
+: > "$OUTPUT_FILE"
 
-# =========================
-# HELPERS
-# =========================
+# Escapa HTML
 escape_html() {
   sed \
     -e 's/&/\&amp;/g' \
@@ -27,33 +23,20 @@ escape_html() {
     -e "s/'/\&#39;/g"
 }
 
-# Compatível Linux/BSD para data do arquivo
+# Data do arquivo (Linux/BSD)
 file_mtime() {
   local f="$1"
   stat -c '%y' "$f" 2>/dev/null || stat -f '%Sm' "$f"
 }
 
-# =========================
-# VALIDACOES
-# =========================
-if [[ ! -d "$SOURCE_DIR" ]]; then
-  echo "ERRO: SOURCE_DIR não existe: $SOURCE_DIR" >&2
-  exit 1
-fi
-
-mkdir -p "$OUT_DIR"
-: > "$OUTPUT_FILE"
-
-# =========================
-# HTML HEADER
-# =========================
+# Cabeçalho HTML (SEM aspas no EOF para expandir $(date) e $SOURCE_DIR)
 cat >> "$OUTPUT_FILE" <<EOF
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Compilação de Arquivos - visual-code-editor</title>
+  <title>Compilação de Arquivos do Plugin visual-code-editor</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:Segoe UI, Tahoma, Geneva, Verdana, sans-serif; background:#f5f5f5; color:#333; line-height:1.6; padding:20px; }
@@ -62,133 +45,93 @@ cat >> "$OUTPUT_FILE" <<EOF
     .header h1 { font-size:2em; margin-bottom:15px; }
     .header-info { background:rgba(0,0,0,0.2); padding:15px; border-radius:5px; margin-top:15px; text-align:left; }
     .header-info p { margin:5px 0; font-size:0.95em; }
-    .file-block { margin:30px; border:2px solid #e0e0e0; border-radius:8px; overflow:hidden; transition:transform .2s; }
-    .file-block:hover { transform:translateY(-2px); box-shadow:0 5px 15px rgba(0,0,0,.1); }
+    .file-block { margin:30px; border:2px solid #e0e0e0; border-radius:8px; overflow:hidden; }
     .file-header { background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%); color:#fff; padding:20px; }
-    .file-header h2 { font-size:1.5em; margin-bottom:15px; }
-    .file-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:10px; background:rgba(0,0,0,0.1); padding:15px; border-radius:5px; font-size:.9em; }
-    .file-meta-item { display:flex; align-items:center; }
+    .file-header h2 { font-size:1.2em; margin-bottom:10px; }
+    .file-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:10px; background:rgba(0,0,0,0.1); padding:15px; border-radius:5px; font-size:0.9em; }
     .file-meta-label { font-weight:700; margin-right:8px; }
     .file-content { background:#1e1e1e; color:#d4d4d4; padding:20px; overflow-x:auto; }
     .file-content pre { margin:0; font-family:Consolas, Monaco, "Courier New", monospace; font-size:14px; line-height:1.5; white-space:pre-wrap; word-wrap:break-word; }
     .footer { background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); color:#fff; padding:30px; text-align:center; margin-top:30px; }
-    .footer-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; margin-top:20px; }
-    .stat-box { background:rgba(0,0,0,0.2); padding:15px; border-radius:5px; }
-    .stat-box h3 { font-size:1.8em; margin-bottom:5px; }
-    .stat-box p { font-size:.9em; opacity:.9; }
-    .language-badge { display:inline-block; padding:5px 12px; border-radius:20px; font-size:.85em; font-weight:700; margin-right:10px; }
-    .lang-php { background:#777bb4; color:#fff; }
-    .lang-js  { background:#f7df1e; color:#000; }
-    .lang-css { background:#264de4; color:#fff; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>Compilação de Arquivos - visual-code-editor</h1>
+      <h1>Compilação do Plugin: visual-code-editor</h1>
       <div class="header-info">
         <p><strong>Data de geração:</strong> $(date '+%d/%m/%Y às %H:%M:%S')</p>
         <p><strong>Diretório origem:</strong> $SOURCE_DIR</p>
-        <p><strong>Saída:</strong> $OUTPUT_FILE</p>
+        <p><strong>Arquivo gerado:</strong> $OUTPUT_FILE</p>
       </div>
     </div>
 EOF
 
-echo "Processando arquivos do plugin..."
+echo "Processando arquivos em: $SOURCE_DIR"
+
 COUNTER=0
 
-# =========================
-# LISTAGEM (sem subshell) + EXCLUSOES
-# =========================
+# Loop sem subshell (não use pipe no while)
 while IFS= read -r file; do
   ((COUNTER++))
 
-  case "${file##*.}" in
-    php) LANG_CLASS="lang-php"; LANG_NAME="PHP" ;;
-    js)  LANG_CLASS="lang-js";  LANG_NAME="JavaScript" ;;
-    css) LANG_CLASS="lang-css"; LANG_NAME="CSS" ;;
-    *)   LANG_CLASS="";         LANG_NAME="Outro" ;;
+  ext="${file##*.}"
+  case "$ext" in
+    php) lang="PHP" ;;
+    js)  lang="JavaScript" ;;
+    css) lang="CSS" ;;
+    *)   lang="Outro" ;;
   esac
 
-  FILE_SIZE="$(du -h "$file" | cut -f1)"
-  FILE_DATE="$(file_mtime "$file")"
-  FILE_NAME="$(basename "$file")"
-  FILE_DIR="$(dirname "$file")"
-  REL_PATH="${file#$SOURCE_DIR/}"
+  file_size="$(du -h "$file" | cut -f1)"
+  file_date="$(file_mtime "$file")"
+  rel_path="${file#"$SOURCE_DIR"/}"
 
-  FILE_CONTENT="$(escape_html < "$file")"
-
+  # Cabeçalho do bloco do arquivo
   cat >> "$OUTPUT_FILE" <<EOF
     <div class="file-block">
       <div class="file-header">
-        <h2><span class="language-badge $LANG_CLASS">$LANG_NAME</span>Arquivo #$COUNTER</h2>
+        <h2>Arquivo #$COUNTER — [$lang] $rel_path</h2>
         <div class="file-meta">
-          <div class="file-meta-item"><span class="file-meta-label">Caminho:</span><span>$REL_PATH</span></div>
-          <div class="file-meta-item"><span class="file-meta-label">Arquivo:</span><span>$FILE_NAME</span></div>
-          <div class="file-meta-item"><span class="file-meta-label">Pasta:</span><span>$FILE_DIR</span></div>
-          <div class="file-meta-item"><span class="file-meta-label">Tamanho:</span><span>$FILE_SIZE</span></div>
-          <div class="file-meta-item"><span class="file-meta-label">Modificado:</span><span>$FILE_DATE</span></div>
+          <div><span class="file-meta-label">Tamanho:</span> $file_size</div>
+          <div><span class="file-meta-label">Modificado:</span> $file_date</div>
         </div>
       </div>
-      <div class="file-content"><pre>$FILE_CONTENT</pre></div>
+      <div class="file-content"><pre>
+EOF
+
+  # Conteúdo escapado (sem carregar tudo em variável — mais estável)
+  escape_html < "$file" >> "$OUTPUT_FILE"
+
+  # Fecha bloco
+  cat >> "$OUTPUT_FILE" <<'EOF'
+</pre></div>
     </div>
 EOF
 
-  echo "[$COUNTER] Processado: $REL_PATH"
+  echo "[$COUNTER] OK: $rel_path"
 done < <(
-  find "$SOURCE_DIR" -type f \
-    \( -name "*.php" -o -name "*.js" -o -name "*.css" \) \
-    -not -path "*/node_modules/*" \
-    -not -path "*/vendor/*" \
-    -not -path "*/dist/*" \
-    -not -path "*/build/*" \
-    -not -path "*/cache/*" \
-    -not -path "*/logs/*" \
-    -not -path "*/.git/*" \
-  | sort
+  find "$SOURCE_DIR" -type f \( -name "*.php" -o -name "*.js" -o -name "*.css" \) | sort
 )
 
-# =========================
-# STATS
-# =========================
-TOTAL_FILES="$(find "$SOURCE_DIR" -type f \( -name "*.php" -o -name "*.js" -o -name "*.css" \) \
-  -not -path "*/node_modules/*" -not -path "*/vendor/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/cache/*" -not -path "*/logs/*" -not -path "*/.git/*" | wc -l)"
+total_files="$COUNTER"
+out_size="$(du -h "$OUTPUT_FILE" | cut -f1)"
 
-TOTAL_PHP="$(find "$SOURCE_DIR" -type f -name "*.php" \
-  -not -path "*/node_modules/*" -not -path "*/vendor/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/cache/*" -not -path "*/logs/*" -not -path "*/.git/*" | wc -l)"
-
-TOTAL_JS="$(find "$SOURCE_DIR" -type f -name "*.js" \
-  -not -path "*/node_modules/*" -not -path "*/vendor/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/cache/*" -not -path "*/logs/*" -not -path "*/.git/*" | wc -l)"
-
-TOTAL_CSS="$(find "$SOURCE_DIR" -type f -name "*.css" \
-  -not -path "*/node_modules/*" -not -path "*/vendor/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/cache/*" -not -path "*/logs/*" -not -path "*/.git/*" | wc -l)"
-
-OUT_SIZE="$(du -h "$OUTPUT_FILE" | cut -f1)"
-
-# =========================
-# HTML FOOTER
-# =========================
+# Rodapé
 cat >> "$OUTPUT_FILE" <<EOF
     <div class="footer">
       <h2>Compilação Concluída</h2>
-      <div class="footer-stats">
-        <div class="stat-box"><h3>$TOTAL_FILES</h3><p>Total de Arquivos</p></div>
-        <div class="stat-box"><h3>$TOTAL_PHP</h3><p>Arquivos PHP</p></div>
-        <div class="stat-box"><h3>$TOTAL_JS</h3><p>Arquivos JavaScript</p></div>
-        <div class="stat-box"><h3>$TOTAL_CSS</h3><p>Arquivos CSS</p></div>
-        <div class="stat-box"><h3>$OUT_SIZE</h3><p>Tamanho Total</p></div>
-        <div class="stat-box"><h3>$(date '+%H:%M:%S')</h3><p>Horário de Conclusão</p></div>
-      </div>
+      <p>Total de arquivos incluídos: <strong>$total_files</strong></p>
+      <p>Tamanho do total.html: <strong>$out_size</strong></p>
+      <p>Horário de conclusão: <strong>$(date '+%H:%M:%S')</strong></p>
     </div>
   </div>
 </body>
 </html>
 EOF
 
-echo ""
 echo "=========================================="
-echo "OK: compilação concluída (SÓ PLUGIN)."
-echo "Arquivo gerado: $OUTPUT_FILE"
-echo "Tamanho: $OUT_SIZE"
-echo "Arquivos: $TOTAL_FILES"
+echo "OK: gerado $OUTPUT_FILE"
+echo "Arquivos: $total_files"
+echo "Tamanho:  $out_size"
 echo "=========================================="
